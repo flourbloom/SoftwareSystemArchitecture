@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { ORDER_REPOSITORY } from './order.repository.js';
 import type { Order, OrderRepository } from './order.repository.js';
+import { EventsPublisher } from './events.publisher.js';
 
 const ALLOWED: Record<string, string[]> = {
   PLACED: ['COOKING', 'CANCELLED'],
@@ -18,7 +19,8 @@ export class OrdersService {
   constructor(
     @Inject(ORDER_REPOSITORY) private readonly orders: OrderRepository,
     private readonly catalog: CatalogService,
-  ) {}
+    private readonly events: EventsPublisher,
+  ) { }
 
   async place(restaurantId: number, items: string[], idempotencyKey?: string): Promise<Order> {
     // Idempotency check
@@ -34,6 +36,8 @@ export class OrdersService {
 
     const order: Order = { id: randomUUID(), restaurantId, items, status: 'PLACED' };
     await this.orders.save(order);
+
+    this.events.publish('OrderPlaced', { orderId: order.id, restaurantId, items });
 
     if (idempotencyKey) this.idempotency.set(idempotencyKey, order.id);
     return order;
